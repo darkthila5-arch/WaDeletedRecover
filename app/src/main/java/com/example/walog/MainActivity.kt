@@ -1,57 +1,88 @@
 package com.example.walog
 
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
-import android.view.ViewGroup
-import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.ListView
+import android.widget.ImageButton
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var db: Db
-    private lateinit var status: TextView
-    private lateinit var btnPerm: Button
-    private lateinit var btnFilter: Button
-    private lateinit var list: ListView
+    private val adapter = MsgAdapter()
+
+    private lateinit var statusDot: View
+    private lateinit var statusTitle: TextView
+    private lateinit var statusHint: TextView
+    private lateinit var btnPerm: MaterialButton
+    private lateinit var chips: ChipGroup
+    private lateinit var chipAll: Chip
+    private lateinit var chipDeleted: Chip
+    private lateinit var empty: View
+    private lateinit var emptyText: TextView
+    private lateinit var list: RecyclerView
+
     private var onlyDeleted = false
-    private val fmt = SimpleDateFormat("dd MMM HH:mm", Locale.getDefault())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
         db = Db(this)
-        status = findViewById(R.id.status)
+        statusDot = findViewById(R.id.statusDot)
+        statusTitle = findViewById(R.id.statusTitle)
+        statusHint = findViewById(R.id.statusHint)
         btnPerm = findViewById(R.id.btnPerm)
-        btnFilter = findViewById(R.id.btnFilter)
+        chips = findViewById(R.id.chips)
+        chipAll = findViewById(R.id.chipAll)
+        chipDeleted = findViewById(R.id.chipDeleted)
+        empty = findViewById(R.id.empty)
+        emptyText = findViewById(R.id.emptyText)
         list = findViewById(R.id.list)
+
+        list.layoutManager = LinearLayoutManager(this)
+        list.adapter = adapter
 
         btnPerm.setOnClickListener {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
-        btnFilter.setOnClickListener {
-            onlyDeleted = !onlyDeleted
+        chips.setOnCheckedStateChangeListener { _, ids ->
+            onlyDeleted = ids.firstOrNull() == R.id.chipDeleted
             refresh()
         }
-        findViewById<Button>(R.id.btnClear).setOnClickListener {
-            db.clear()
-            refresh()
+        findViewById<ImageButton>(R.id.btnClear).setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Okkoma clear karanawada?")
+                .setMessage("Save karapu messages okkoma me phone eken ain wenawa.")
+                .setPositiveButton("Clear") { _, _ ->
+                    db.clear()
+                    refresh()
+                }
+                .setNegativeButton("Epa", null)
+                .show()
         }
     }
 
     override fun onResume() {
         super.onResume()
+        WaListener.onChange = { runOnUiThread { refresh() } }
         refresh()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        WaListener.onChange = null
     }
 
     private fun hasAccess(): Boolean =
@@ -59,35 +90,32 @@ class MainActivity : AppCompatActivity() {
 
     private fun refresh() {
         val ok = hasAccess()
-        btnPerm.visibility = if (ok) View.GONE else View.VISIBLE
-        status.text = if (ok) {
-            "Wada karanawa. Me app eka install karapu passe awapu messages witarai save wenne."
+        statusDot.backgroundTintList =
+            ColorStateList.valueOf(Color.parseColor(if (ok) "#2E7D32" else "#D32F2F"))
+        if (ok) {
+            statusTitle.text = "Wada karanawa"
+            statusHint.text =
+                "Me app eka install karapu passe awapu messages witarai save wenne. " +
+                    "Battery optimization eken exclude karanna."
+            btnPerm.visibility = View.GONE
         } else {
-            "Notification access dila nae. Eka on karanna.\n" +
-                "(Android 13+ walata: Settings > Apps > WA Deleted Recover > ⋮ > Allow restricted settings, passe access denna.)"
+            statusTitle.text = "Notification access one"
+            statusHint.text =
+                "Access dunnama witharai messages save wenne.\n" +
+                    "Android 13+: Settings > Apps > WA Deleted Recover > ⋮ > Allow restricted settings, passe access denna."
+            btnPerm.visibility = View.VISIBLE
         }
-        btnFilter.text = if (onlyDeleted) "Okkoma pennanna" else "Deleted witharai"
 
-        val data = db.list(onlyDeleted)
-        list.adapter = object : ArrayAdapter<Msg>(
-            this, android.R.layout.simple_list_item_2, android.R.id.text1, data
-        ) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val v = super.getView(position, convertView, parent)
-                val m = getItem(position)!!
-                val t1 = v.findViewById<TextView>(android.R.id.text1)
-                val t2 = v.findViewById<TextView>(android.R.id.text2)
-                val time = fmt.format(Date(m.time))
-                if (m.deleted) {
-                    t1.text = "🗑 DELETED  ${m.sender}  ·  $time"
-                    t1.setTextColor(Color.parseColor("#D32F2F"))
-                } else {
-                    t1.text = "${m.sender}  ·  $time"
-                    t1.setTextColor(t2.textColors)
-                }
-                t2.text = m.text
-                return v
-            }
-        }
+        val all = db.list(false)
+        val deleted = all.filter { it.deleted }
+        chipAll.text = "Okkoma (${all.size})"
+        chipDeleted.text = "Deleted (${deleted.size})"
+
+        val shown = if (onlyDeleted) deleted else all
+        adapter.submit(shown)
+        empty.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
+        list.visibility = if (shown.isEmpty()) View.GONE else View.VISIBLE
+        emptyText.text = if (onlyDeleted) "Deleted messages thama nae"
+        else "Thama messages nae.\nWhatsApp message awama methana pennanawa."
     }
 }

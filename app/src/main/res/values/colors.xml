@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="white">#FFFFFF</color>
+    <color name="teal_dark">#00574B</color>
+    <color name="teal">#00897B</color>
+    <color name="teal_light">#4DB6AC</color>
+    <color name="red">#D32F2F</color>
+
+    <!-- changes in night mode (see values-night/colors.xml) -->
+    <color name="primary">#00897B</color>
+    <color name="on_primary">#FFFFFF</color>
+    <color name="screen_bg">#F1F5F4</color>
+    <color name="card_bg">#FFFFFF</color>
+    <color name="card_stroke">#E0E7E5</color>
+    <color name="deleted_bg">#FDECEA</color>
+    <color name="deleted_stroke">#F3B8B3</color>
+    <color name="text_primary">#1B2B28</color>
+    <color name="text_secondary">#667774</color>
+    <color name="chip_selected">#CCEBE6</color>
+</resources>

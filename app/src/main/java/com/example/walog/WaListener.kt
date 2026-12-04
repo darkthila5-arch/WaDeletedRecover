@@ -34,6 +34,13 @@ class WaListener : NotificationListenerService() {
         } else {
             db.insert(title, text, System.currentTimeMillis())
         }
+        onChange?.invoke()
+    }
+
+    companion object {
+        /** Set by MainActivity while it is on screen so the list refreshes live. */
+        @Volatile
+        var onChange: (() -> Unit)? = null
     }
 
     override fun onListenerDisconnected() {
