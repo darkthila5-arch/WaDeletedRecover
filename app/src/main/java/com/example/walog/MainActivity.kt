@@ -39,7 +39,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        db = Db(this)
+        db = Db.get(this)
         statusDot = findViewById(R.id.statusDot)
         statusTitle = findViewById(R.id.statusTitle)
         statusHint = findViewById(R.id.statusHint)
@@ -105,6 +105,11 @@ class MainActivity : AppCompatActivity() {
                     "Android 13+: Settings > Apps > WA Deleted Recover > ⋮ > Allow restricted settings, passe access denna."
             btnPerm.visibility = View.VISIBLE
         }
+
+        val seen = getSharedPreferences("diag", MODE_PRIVATE).getInt("count", 0)
+        val svc = if (WaListener.connected) "connected ✓" else "NOT connected ✗"
+        statusHint.text = statusHint.text.toString() +
+            "\n\nService: $svc\nWhatsApp notifications seen: $seen"
 
         val all = db.list(false)
         val deleted = all.filter { it.deleted }

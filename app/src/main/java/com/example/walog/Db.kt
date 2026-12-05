@@ -28,6 +28,17 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "msgs.db", nul
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
 
+    companion object {
+        @Volatile
+        private var inst: Db? = null
+
+        /** One shared instance, so we never leak a new DB connection per notification. */
+        fun get(ctx: Context): Db =
+            inst ?: synchronized(this) {
+                inst ?: Db(ctx.applicationContext).also { inst = it }
+            }
+    }
+
     @Synchronized
     fun insert(sender: String, text: String, time: Long) {
         val d = writableDatabase

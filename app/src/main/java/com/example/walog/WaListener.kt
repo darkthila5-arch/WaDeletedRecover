@@ -1,6 +1,7 @@
 package com.example.walog
 
 import android.app.Notification
+import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
@@ -13,21 +14,49 @@ class WaListener : NotificationListenerService() {
         "you deleted this message"
     )
 
+    private val summaryRegex = Regex("^\\d+ (new )?messages?.*", RegexOption.IGNORE_CASE)
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        connected = true
+        onChange?.invoke()
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        connected = false
+        onChange?.invoke()
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName !in packages) return
         val n = sbn.notification ?: return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
 
         val extras = n.extras ?: return
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim() ?: return
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim() ?: return
-        if (title.isEmpty() || text.isEmpty()) return
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()
+        var text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()
+        if (text.isNullOrEmpty()) {
+            text = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()
+        }
+        if (text.isNullOrEmpty()) {
+            @Suppress("DEPRECATION")
+            val arr = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+            val last = arr?.lastOrNull() as? Bundle
+            text = last?.getCharSequence("text")?.toString()?.trim()
+        }
+        if (title.isNullOrEmpty() || text.isNullOrEmpty()) return
 
         // WhatsApp's own summary notifications ("2 new messages" etc.)
         if (title.equals("WhatsApp", ignoreCase = true)) return
-        if (Regex("^\\d+ (new )?messages?.*", RegexOption.IGNORE_CASE).matches(text)) return
+        if (summaryRegex.matches(text)) return
 
-        val db = Db(applicationContext)
+        // diagnostics (shown inside the app)
+        getSharedPreferences("diag", MODE_PRIVATE).edit()
+            .putInt("count", getSharedPreferences("diag", MODE_PRIVATE).getInt("count", 0) + 1)
+            .apply()
+
+        val db = Db.get(applicationContext)
         val lower = text.lowercase()
         if (deletedMarkers.any { lower.contains(it) }) {
             db.markLastDeleted(title)
@@ -41,13 +70,8 @@ class WaListener : NotificationListenerService() {
         /** Set by MainActivity while it is on screen so the list refreshes live. */
         @Volatile
         var onChange: (() -> Unit)? = null
-    }
 
-    override fun onListenerDisconnected() {
-        super.onListenerDisconnected()
-        try {
-            requestRebind(android.content.ComponentName(this, WaListener::class.java))
-        } catch (_: Exception) {
-        }
+        @Volatile
+        var connected: Boolean = false
     }
 }
